@@ -21,7 +21,7 @@ app.add_middleware(
 )
 
 load_dotenv(override=True)
-api_key = os.getenv('OPENAI_API_KEY')
+api_key = os.getenv('OPENAI-API-KEY')
 
 if not api_key:
     print("No API key was found - please head over to the troubleshooting notebook in this folder to identify & fix!")
@@ -32,23 +32,23 @@ elif api_key.strip() != api_key:
 else:
     print("API key found and looks good so far!")
 
+openai.api_key = api_key
 
-
-    class Website:
+class Website:
        
-        def __init__(self, url):
-            """
-            Create this Website object from the given url using the BeautifulSoup library
-            """
-            self.url = url
-            response = requests.get(url, headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"
-            })
-            soup = BeautifulSoup(response.content, 'html.parser')
-            self.title = soup.title.string if soup.title else "No title found"
-            for irrelevant in soup.body(["script", "style", "img", "input"]):
-                irrelevant.decompose()
-            self.text = soup.body.get_text(separator="\n", strip=True)
+    def __init__(self, url):
+        """
+        Create this Website object from the given url using the BeautifulSoup library
+        """
+        self.url = url
+        response = requests.get(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"
+        })
+        soup = BeautifulSoup(response.content, 'html.parser')
+        self.title = soup.title.string if soup.title else "No title found"
+        for irrelevant in soup.body(["script", "style", "img", "input"]):
+            irrelevant.decompose()
+        self.text = soup.body.get_text(separator="\n", strip=True)
 
 system_prompt = "You are an assistant that analyzes the contents of a website \
 and provides a short summary, ignoring text that might be navigation related. \
@@ -75,14 +75,19 @@ def summarize(url):
         model = "gpt-4o-mini",
         messages = messages_for(website)
     )
-    return response.choices[0].message.content
+
+    for line in response.choices[0].message.content.splitlines():
+        yield line + "\n"
+     
 
 
 
-@app.get("/stream")
-async def stream_numbers():
-    return StreamingResponse(summarize("https://edwarddonner.com"), media_type="text/plain")
+@app.get("/stream", response_class=StreamingResponse)
+async def stream_numbers(url: str):
+    return StreamingResponse(summarize(url), media_type="text/plain")
 
 @app.get("/")
 async def root():
     return {"message": "Go to /stream to see streaming output"}
+
+
